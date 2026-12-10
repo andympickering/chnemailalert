@@ -1,0 +1,56 @@
+name: Search Discovery and Extraction
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: search-scrape
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install scraper dependencies
+        run: pip install -r scraper/requirements.txt
+
+      - name: Search, discover and scrape each site in turn
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SEARCH_RESULTS_PER_TERM: ${{ vars.SEARCH_RESULTS_PER_TERM }}
+        run: python -m scraper.search_and_scrape
+
+      - name: Deliver due alerts
+        env:
+          ALERTS_CRON_SECRET: ${{ secrets.ALERTS_CRON_SECRET }}
+          ALERTS_SITE_URL: ${{ vars.ALERTS_SITE_URL }}
+        run: |
+          if [ -z "$ALERTS_CRON_SECRET" ] || [ -z "$ALERTS_SITE_URL" ]; then
+            echo "Configure ALERTS_CRON_SECRET and ALERTS_SITE_URL before delivery."
+            exit 1
+          fi
+          case "$ALERTS_SITE_URL" in
+            https://*) ;;
+            *) echo "ALERTS_SITE_URL must use HTTPS."; exit 1 ;;
+          esac
+          while true; do
+            response=$(curl --location --fail-with-body --silent --show-error --max-time 60 --max-redirs 3 \
+              -X POST "$ALERTS_SITE_URL/api/alerts/send" \
+              -H "Authorization: Bearer $ALERTS_CRON_SECRET")
+            processed=$(printf '%s' "$response" | jq -er '.processed | select(. == 0 or . == 1)')
+            if [ "$processed" -eq 0 ]; then
+              echo "No more due alerts."
+              break
+            fi
+          done
