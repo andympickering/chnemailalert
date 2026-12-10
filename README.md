@@ -66,8 +66,19 @@ limit that reports an error if processing cannot finish.
 python -m scraper.search_and_scrape
 ```
 
-The search workflow is manual only. New GitHub and Netlify projects, secrets,
-site URL, and daily scheduling must be configured separately. Do not reuse the
+The search workflow is manual only. In GitHub repository **Settings > Secrets
+and variables > Actions**, configure:
+
+- Repository secrets `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and
+  `ALERTS_CRON_SECRET`.
+- Repository variable `ALERTS_SITE_URL`: the deployed site's HTTPS base URL,
+  without a trailing slash (for example, `https://your-site.example`).
+- Optionally, repository variable `SEARCH_RESULTS_PER_TERM`.
+
+Configure the same `ALERTS_CRON_SECRET` and `ALERTS_SITE_URL` in the web
+deployment environment and redeploy after changes. The workflow fails at
+delivery if the GitHub variable or secret is missing. New GitHub and Netlify
+projects and daily scheduling must be configured separately. Do not reuse the
 original project's dispatch schedule or alert-delivery endpoint.
 
 ## Tests
